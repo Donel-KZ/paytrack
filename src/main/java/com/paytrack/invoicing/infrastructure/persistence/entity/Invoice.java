@@ -59,7 +59,30 @@ public class Invoice extends BaseEntity {
 
     @Column(nullable = false, length = 3) private String currency;
 
-    @Column(nullable = false, length = 30) private String status;
+    @Setter(AccessLevel.NONE)
+    @Column(nullable = false, length = 30)
+    private String status = "draft";
+
+    /**
+     * The only supported lifecycle transition. Once issued, financial content
+     * must be corrected by a linked credit note.
+     */
+    public void issue(java.time.LocalDate issueDate, String allocatedInvoiceNumber) {
+        if (!"draft".equals(status)) {
+            throw new IllegalStateException("Only draft invoices can be issued");
+        }
+        if (issueDate == null || allocatedInvoiceNumber == null || allocatedInvoiceNumber.isBlank()) {
+            throw new IllegalArgumentException("Issue date and allocated invoice number are required");
+        }
+        this.issueDate = issueDate;
+        this.invoiceNumber = allocatedInvoiceNumber;
+        this.issuedAt = java.time.Instant.now();
+        this.status = "issued";
+    }
+
+    public boolean isIssued() {
+        return "issued".equals(status);
+    }
 
     @Column(length = 2000) private String notes;
 
