@@ -33,6 +33,14 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.DELETE, "/api/v1/customers/**").hasAnyRole("OWNER", "FINANCE_MANAGER")
                 // Customer Read: All 5 roles
                 .requestMatchers(HttpMethod.GET, "/api/v1/customers/**").hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT", "COLLECTOR", "READ_ONLY")
+                // Recurring Templates Write/Execute (Create, Update, Delete, Activate, Deactivate): Owner, Finance manager
+                .requestMatchers(HttpMethod.POST, "/api/v1/recurring-templates/**").hasAnyRole("OWNER", "FINANCE_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/recurring-templates/**").hasAnyRole("OWNER", "FINANCE_MANAGER")
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/recurring-templates/**").hasAnyRole("OWNER", "FINANCE_MANAGER")
+                // Recurring Templates Read: Owner, Finance manager, Accountant, Read-only (Collector denied)
+                .requestMatchers(HttpMethod.GET, "/api/v1/recurring-templates/**").hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT", "READ_ONLY")
+                // Invoices Read: All 5 roles
+                .requestMatchers(HttpMethod.GET, "/api/v1/invoices/**").hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT", "COLLECTOR", "READ_ONLY")
                 // Any other request requires authentication
                 .anyRequest().authenticated()
             )
