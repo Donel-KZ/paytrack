@@ -1,8 +1,8 @@
 package org.paytrack.com.invoicing.domain;
 
+import org.paytrack.com.tax.service.GstInvoiceTaxCalculator;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Objects;
@@ -151,31 +151,21 @@ public class Invoice {
         invoice.unitPrice = unitPrice;
         invoice.taxRate = taxRate;
 
-        BigDecimal hundred = BigDecimal.valueOf(100);
-        BigDecimal two = BigDecimal.valueOf(2);
+      GstInvoiceTaxCalculator.TaxResult tax =
+        GstInvoiceTaxCalculator.calculate(
+                supplierState,
+                placeOfSupply,
+                quantity,
+                unitPrice,
+                taxRate
+        );
 
-        BigDecimal taxable = quantity.multiply(unitPrice).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal rateFraction = taxRate.divide(hundred, 6, RoundingMode.HALF_UP);
-
-        boolean intraState = supplierState != null && supplierState.trim().equalsIgnoreCase(placeOfSupply.trim());
-        BigDecimal cgst = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal sgst = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal igst = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-
-        if (intraState) {
-            BigDecimal halfRate = rateFraction.divide(two, 6, RoundingMode.HALF_UP);
-            cgst = taxable.multiply(halfRate).setScale(2, RoundingMode.HALF_UP);
-            sgst = taxable.multiply(halfRate).setScale(2, RoundingMode.HALF_UP);
-        } else {
-            igst = taxable.multiply(rateFraction).setScale(2, RoundingMode.HALF_UP);
-        }
-
-        invoice.taxableAmount = taxable;
-        invoice.cgstAmount = cgst;
-        invoice.sgstAmount = sgst;
-        invoice.igstAmount = igst;
-        invoice.totalTax = cgst.add(sgst).add(igst);
-        invoice.totalAmount = taxable.add(invoice.totalTax);
+invoice.taxableAmount = tax.taxableAmount();
+invoice.cgstAmount = tax.cgstAmount();
+invoice.sgstAmount = tax.sgstAmount();
+invoice.igstAmount = tax.igstAmount();
+invoice.totalTax = tax.totalTax();
+invoice.totalAmount = tax.totalAmount();
         return invoice;
     }
 
