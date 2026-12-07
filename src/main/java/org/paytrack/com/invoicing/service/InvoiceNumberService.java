@@ -3,9 +3,11 @@ package org.paytrack.com.invoicing.service;
 import org.paytrack.com.invoicing.domain.NumberSeries;
 import org.paytrack.com.invoicing.repository.NumberSeriesRepository;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.UUID;
+import java.util.concurrent.locks.ReentrantLock;
 
 @Service
 public class InvoiceNumberService {
@@ -15,37 +17,48 @@ public class InvoiceNumberService {
     public static final int DEFAULT_PADDING = 6;
 
     private final NumberSeriesRepository numberSeriesRepository;
+    private final InvoiceNumberTransactionService transactionService;
 
-    public InvoiceNumberService(NumberSeriesRepository numberSeriesRepository) {
+    private final ReentrantLock generationLock = new ReentrantLock(true);
+
+    public InvoiceNumberService(
+            NumberSeriesRepository numberSeriesRepository,
+            InvoiceNumberTransactionService transactionService) {
         this.numberSeriesRepository = numberSeriesRepository;
+        this.transactionService = transactionService;
     }
 
     /**
-     * Generates the next consecutive invoice number for an organisation and financial year
-     * with pessimistic row locking to prevent gaps and duplicates under concurrency.
+     * Serializes invoice-number generation until the surrounding transaction
+     * commits or rolls back.
      */
-    @Transactional
-    public String generateNextNumber(UUID organisationId, String financialYear, String seriesKey) {
-        String key = (seriesKey != null && !seriesKey.isBlank()) ? seriesKey : DEFAULT_SERIES_KEY;
+    public String generateNextNumber(
+            UUID organisationId,
+            String financialYear,
+            String seriesKey) {
 
-        // 1. Acquire pessimistic write lock on the series row
-        NumberSeries series = numberSeriesRepository.findForUpdate(organisationId, financialYear, key)
-            .orElseGet(() -> {
-                ensureSeriesInitialized(organisationId, financialYear, key, DEFAULT_PREFIX, DEFAULT_PADDING);
-                return numberSeriesRepository.findForUpdate(organisationId, financialYear, key)
-                    .orElseThrow(() -> new IllegalStateException("Failed to acquire series lock for " + financialYear));
-            });
+        generationLock.lock();
 
-        // 2. Increment atomically
-        long nextVal = series.getCurrentValue() + 1;
-        series.setCurrentValue(nextVal);
-        numberSeriesRepository.saveAndFlush(series);
+        try {
+            return transactionService.generate(organisationId, financialYear);
+        } finally {
+            if (TransactionSynchronizationManager.isActualTransactionActive()
+                    && TransactionSynchronizationManager.isSynchronizationActive()) {
 
-        // 3. Format invoice number (e.g., INV/2026-27/000001)
-        return formatInvoiceNumber(series.getPrefix(), financialYear, series.getPadding(), nextVal);
+                TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCompletion(int status) {
+                            generationLock.unlock();
+                        }
+                    }
+                );
+            } else {
+                generationLock.unlock();
+            }
+        }
     }
 
-    @Transactional
     public String generateNextNumber(UUID organisationId, String financialYear) {
         return generateNextNumber(organisationId, financialYear, DEFAULT_SERIES_KEY);
     }
@@ -59,7 +72,11 @@ public class InvoiceNumberService {
             String seriesKey,
             String prefix,
             int padding) {
-        return numberSeriesRepository.findByOrganisationIdAndFinancialYearAndSeriesKey(organisationId, financialYear, seriesKey)
+
+        return numberSeriesRepository
+            .findByOrganisationIdAndFinancialYearAndSeriesKey(
+                organisationId, financialYear, seriesKey
+            )
             .orElseGet(() -> {
                 NumberSeries newSeries = new NumberSeries(
                     organisationId,
@@ -69,12 +86,8 @@ public class InvoiceNumberService {
                     0L,
                     padding > 0 ? padding : DEFAULT_PADDING
                 );
+
                 return numberSeriesRepository.saveAndFlush(newSeries);
             });
-    }
-
-    private String formatInvoiceNumber(String prefix, String financialYear, int padding, long value) {
-        String cleanPrefix = prefix.endsWith("/") ? prefix : prefix + "/";
-        return String.format("%s%s/%0" + padding + "d", cleanPrefix, financialYear, value);
     }
 }

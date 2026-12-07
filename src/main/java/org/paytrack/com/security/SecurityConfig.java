@@ -1,5 +1,6 @@
 package org.paytrack.com.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -25,23 +26,24 @@ public class SecurityConfig {
         http
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth
-                // Customer Create: Owner, Finance manager, Accountant
-                .requestMatchers(HttpMethod.POST, "/api/v1/customers").hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT")
-                // Customer Update: Owner, Finance manager, Accountant
-                .requestMatchers(HttpMethod.PUT, "/api/v1/customers/**").hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT")
-                // Customer Delete: Owner, Finance manager only
-                .requestMatchers(HttpMethod.DELETE, "/api/v1/customers/**").hasAnyRole("OWNER", "FINANCE_MANAGER")
-                // Customer Read: All 5 roles
-                .requestMatchers(HttpMethod.GET, "/api/v1/customers/**").hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT", "COLLECTOR", "READ_ONLY")
-                // Recurring Templates Write/Execute (Create, Update, Delete, Activate, Deactivate): Owner, Finance manager
-                .requestMatchers(HttpMethod.POST, "/api/v1/recurring-templates/**").hasAnyRole("OWNER", "FINANCE_MANAGER")
-                .requestMatchers(HttpMethod.PUT, "/api/v1/recurring-templates/**").hasAnyRole("OWNER", "FINANCE_MANAGER")
-                .requestMatchers(HttpMethod.DELETE, "/api/v1/recurring-templates/**").hasAnyRole("OWNER", "FINANCE_MANAGER")
-                // Recurring Templates Read: Owner, Finance manager, Accountant, Read-only (Collector denied)
-                .requestMatchers(HttpMethod.GET, "/api/v1/recurring-templates/**").hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT", "READ_ONLY")
-                // Invoices Read: All 5 roles
-                .requestMatchers(HttpMethod.GET, "/api/v1/invoices/**").hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT", "COLLECTOR", "READ_ONLY")
-                // Any other request requires authentication
+                .requestMatchers(HttpMethod.POST, "/api/v1/customers")
+                    .hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/customers/**")
+                    .hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT")
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/customers/**")
+                    .hasAnyRole("OWNER", "FINANCE_MANAGER")
+                .requestMatchers(HttpMethod.GET, "/api/v1/customers/**")
+                    .hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT", "COLLECTOR", "READ_ONLY")
+                .requestMatchers(HttpMethod.POST, "/api/v1/recurring-templates/**")
+                    .hasAnyRole("OWNER", "FINANCE_MANAGER")
+                .requestMatchers(HttpMethod.PUT, "/api/v1/recurring-templates/**")
+                    .hasAnyRole("OWNER", "FINANCE_MANAGER")
+                .requestMatchers(HttpMethod.DELETE, "/api/v1/recurring-templates/**")
+                    .hasAnyRole("OWNER", "FINANCE_MANAGER")
+                .requestMatchers(HttpMethod.GET, "/api/v1/recurring-templates/**")
+                    .hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT", "READ_ONLY")
+                .requestMatchers(HttpMethod.GET, "/api/v1/invoices/**")
+                    .hasAnyRole("OWNER", "FINANCE_MANAGER", "ACCOUNTANT", "COLLECTOR", "READ_ONLY")
                 .anyRequest().authenticated()
             )
             .httpBasic(Customizer.withDefaults());
@@ -55,34 +57,47 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService(PasswordEncoder passwordEncoder) {
+    public UserDetailsService userDetailsService(
+            PasswordEncoder passwordEncoder,
+            @Value("${paytrack.security.owner-password}") String ownerPassword,
+            @Value("${paytrack.security.finance-password}") String financePassword,
+            @Value("${paytrack.security.accountant-password}") String accountantPassword,
+            @Value("${paytrack.security.collector-password}") String collectorPassword,
+            @Value("${paytrack.security.readonly-password}") String readonlyPassword) {
+
+        if (ownerPassword.isBlank() || financePassword.isBlank()
+                || accountantPassword.isBlank() || collectorPassword.isBlank()
+                || readonlyPassword.isBlank()) {
+            throw new IllegalStateException("All PayTrack user passwords must be configured.");
+        }
+
         UserDetails owner = User.builder()
             .username("owner")
-            .password(passwordEncoder.encode("owner123"))
+            .password(passwordEncoder.encode(ownerPassword))
             .roles("OWNER")
             .build();
 
         UserDetails finance = User.builder()
             .username("finance")
-            .password(passwordEncoder.encode("finance123"))
+            .password(passwordEncoder.encode(financePassword))
             .roles("FINANCE_MANAGER")
             .build();
 
         UserDetails accountant = User.builder()
             .username("accountant")
-            .password(passwordEncoder.encode("accountant123"))
+            .password(passwordEncoder.encode(accountantPassword))
             .roles("ACCOUNTANT")
             .build();
 
         UserDetails collector = User.builder()
             .username("collector")
-            .password(passwordEncoder.encode("collector123"))
+            .password(passwordEncoder.encode(collectorPassword))
             .roles("COLLECTOR")
             .build();
 
         UserDetails readonly = User.builder()
             .username("readonly")
-            .password(passwordEncoder.encode("readonly123"))
+            .password(passwordEncoder.encode(readonlyPassword))
             .roles("READ_ONLY")
             .build();
 
