@@ -27,4 +27,10 @@ public interface NumberSeriesRepository extends JpaRepository<NumberSeries, UUID
         String financialYear,
         String seriesKey
     );
+
+    @Query("SELECT COALESCE(MAX(s.currentValue), 0) FROM NumberSeries s WHERE s.organisationId = :orgId AND s.financialYear = :fy")
+    long findMaximumCurrentValue(
+        @Param("orgId") UUID organisationId,
+        @Param("fy") String financialYear
+    );
 }

@@ -26,8 +26,6 @@ public class InvoiceNumberSeriesConcurrencyTest {
         String seriesKey = "DEFAULT";
         int threadCount = 20;
 
-        // Ensure series is initialized before firing threads
-        invoiceNumberService.ensureSeriesInitialized(orgId, financialYear, seriesKey, "INV/", 6);
 
         ExecutorService executor = Executors.newFixedThreadPool(threadCount);
         CountDownLatch readyLatch = new CountDownLatch(threadCount);
@@ -127,4 +125,30 @@ public class InvoiceNumberSeriesConcurrencyTest {
         assertEquals("INV/2026-27/000001", orgANum1);
         assertEquals("INV/2026-27/000001", orgBNum1, "Organisation B must have its own independent sequence");
     }
+
+    @Test
+    @DisplayName("Different series keys share one invoice number sequence")
+    void testDifferentSeriesKeysShareOneSequence() {
+        UUID orgId = UUID.randomUUID();
+        String financialYear = "2026-27";
+
+        String demoNumber = invoiceNumberService.generateNextNumber(
+            orgId, financialYear, "DEMO"
+        );
+        String interstateNumber = invoiceNumberService.generateNextNumber(
+            orgId, financialYear, "INTERSTATE"
+        );
+        String anotherDemoNumber = invoiceNumberService.generateNextNumber(
+            orgId, financialYear, "DEMO"
+        );
+
+        assertEquals("INV/2026-27/000001", demoNumber);
+        assertEquals("INV/2026-27/000002", interstateNumber);
+        assertEquals("INV/2026-27/000003", anotherDemoNumber);
+
+        assertEquals(3, Set.of(
+            demoNumber, interstateNumber, anotherDemoNumber
+        ).size(), "Different series keys must never generate duplicate invoice numbers");
+    }
+
 }
